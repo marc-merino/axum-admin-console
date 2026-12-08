@@ -12,7 +12,7 @@ use axum::{
 use crate::{
     Console,
     history::EntryKind,
-    html::{django_datetime, esc},
+    html::{NavApp, django_datetime, esc},
     key::Key,
     query,
     registry::{App, Model},
@@ -72,6 +72,22 @@ fn visible(
         .collect();
     list.sort_by_key(|(app, _)| app.name.to_lowercase());
     list
+}
+
+/// The sidebar's apps: every app and model this user may view.
+pub(crate) fn nav(console: &Console, staff: &Staff) -> Vec<NavApp> {
+    visible(console, staff, None)
+        .into_iter()
+        .map(|(app, models)| NavApp {
+            name: app.name.to_string(),
+            models: models
+                .into_iter()
+                .filter(|model| staff.perms.view(model))
+                .map(|model| (model.title_plural(), model.url()))
+                .collect(),
+        })
+        .filter(|app| !app.models.is_empty())
+        .collect()
 }
 
 fn app_tables(staff: &Staff, list: &[(&'static App, Vec<&'static Model>)]) -> String {
@@ -320,7 +336,8 @@ pub async fn stylesheet() -> Response {
         .into_response()
 }
 
-/// The console's script (the list's "select all" box).
+/// The console's script: the theme switch, the list's "select all" box
+/// and closing a filter menu on a click outside it.
 pub async fn script() -> Response {
     (
         [
