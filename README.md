@@ -7,8 +7,15 @@ hierarchy, actions, exports), add, change and delete pages with
 validation, Django's delete collector (cascade, set null, protect), inlines,
 many-to-many fields, computed fields, an index with recent actions, and
 per-object history. It renders plain HTML with one stylesheet and a
-dozen lines of script, uses no template engine, and keeps nothing in memory
+short script, uses no template engine, and keeps nothing in memory
 between requests.
+
+The pages work like Django's admin and look like their own thing: a
+sidebar of apps and models, filters as menus above the list, and a light
+and a dark theme. The theme follows the system until the header's button
+is used; the choice is kept in the browser's `localStorage` under
+`admin-theme`. The fonts are the system's: nothing is fetched from
+another host.
 
 The models are `static` declarations, like a Django `ModelAdmin`. Your
 service keeps everything about users: who is signed in, what they may do,
@@ -358,8 +365,8 @@ row or a model the user may not delete is in the way.
   widgets, raw-id popups, list editing and saving as new.
 - Translations: the pages are in English, worded like Django's.
 - A configurable mount path: the console lives at `/admin`.
-- Templates or bundled assets beyond `admin.css` and `admin.js` (a dozen
-  lines: the list's "select all" box).
+- Templates or bundled assets beyond `admin.css` and `admin.js` (the theme
+  switch, the list's "select all" box, closing a filter menu).
 
 ## Development
 

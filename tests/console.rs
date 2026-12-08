@@ -1546,11 +1546,11 @@ async fn responses_carry_the_security_headers(db: PgPool) {
         assert_eq!(header("x-frame-options"), "DENY");
         assert_eq!(header("x-content-type-options"), "nosniff");
     }
-    // The list's script is a file the policy allows, not inline.
+    // The console's script is a file the policy allows, not inline.
     let list = root.get("/admin/library/book/").await;
     assert!(
         list.body
-            .contains("<script src=\"/admin/static/admin.js\" defer></script>")
+            .contains("<script src=\"/admin/static/admin.js\"></script>")
     );
     assert!(!list.body.contains("<script>"));
 }

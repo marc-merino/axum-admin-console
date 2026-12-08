@@ -194,6 +194,8 @@ impl Console {
             logout,
             messages,
             body_class,
+            // Only a staff member's page has a sidebar (see `Staff::page`).
+            nav: &[],
         }
     }
 
@@ -379,7 +381,8 @@ impl Staff {
         content: &str,
     ) -> Response {
         let token = self.token();
-        let chrome = self.console.chrome(
+        let nav = crate::pages::nav(&self.console, self);
+        let mut chrome = self.console.chrome(
             title,
             crumbs,
             Some(&self.name),
@@ -387,6 +390,7 @@ impl Staff {
             &self.messages,
             body_class,
         );
+        chrome.nav = &nav;
         (status, self.cookies(), Html(html::page(&chrome, content))).into_response()
     }
 

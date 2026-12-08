@@ -857,7 +857,7 @@ pub async fn page(
             content,
             "<div id=\"toolbar\"><form id=\"changelist-search\" method=\"get\" role=\"search\">\
              <label for=\"searchbar\" class=\"visually-hidden\">Search {plural}</label>\
-             <input type=\"text\" size=\"40\" name=\"q\" value=\"{q}\" id=\"searchbar\" autofocus>\
+             <input type=\"text\" size=\"40\" name=\"q\" value=\"{q}\" id=\"searchbar\" placeholder=\"Search {plural}\" autofocus>\
              <input type=\"submit\" value=\"Search\">{counts}{hidden}</form></div>",
             plural = esc(model.plural),
             q = esc(&q),
@@ -920,10 +920,19 @@ pub async fn page(
             );
         }
         for filter in &boxes {
+            // A menu showing the choice in force; one that narrows the
+            // list (any but the first, "All") is marked.
+            let chosen = filter.choices.iter().position(|(_, _, selected)| *selected);
             let _ = write!(
                 content,
-                "<details open><summary>{}</summary><ul>",
-                esc(&filter.title)
+                "<details name=\"filter\"{}><summary>{} <span class=\"filter-value\">{}</span></summary><ul>",
+                if chosen.is_some_and(|index| index > 0) {
+                    " class=\"active\""
+                } else {
+                    ""
+                },
+                esc(&filter.title),
+                esc(chosen.map_or("", |index| filter.choices[index].0.as_str()))
             );
             for (label, link, selected) in &filter.choices {
                 let class = if *selected { " class=\"selected\"" } else { "" };
@@ -939,8 +948,16 @@ pub async fn page(
         content.push_str("</nav>");
     }
     content.push_str("</div>");
-    content.push_str(TOGGLE_SCRIPT);
-    let title = format!("Select {} to change", model.verbose);
+    // Django's wording: "to view" for a user who may not change the model.
+    let title = format!(
+        "Select {} to {}",
+        model.verbose,
+        if staff.perms.change(model) {
+            "change"
+        } else {
+            "view"
+        }
+    );
     Ok(staff.page(
         &title,
         &crumbs(&console, model, &[]),
@@ -969,9 +986,6 @@ fn shown_count(model: &Model, count: i64) -> String {
         _ => count.to_string(),
     }
 }
-
-/// The script that checks every row box when the header box is checked.
-const TOGGLE_SCRIPT: &str = "<script src=\"/admin/static/admin.js\" defer></script>";
 
 /// Django's elided page range: ends and the neighbourhood of the page.
 fn page_numbers(current: i64, pages: i64) -> Vec<Option<i64>> {

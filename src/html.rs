@@ -40,7 +40,14 @@ pub enum Logout<'a> {
     None,
 }
 
-/// What the header and breadcrumbs need.
+/// One app in the sidebar, with the models the user may open.
+pub struct NavApp {
+    pub name: String,
+    /// `(plural title, list url)`.
+    pub models: Vec<(String, String)>,
+}
+
+/// What the sidebar, header and breadcrumbs need.
 pub struct Chrome<'a> {
     pub site_title: &'a str,
     pub site_header: &'a str,
@@ -53,50 +60,85 @@ pub struct Chrome<'a> {
     pub logout: Logout<'a>,
     pub messages: &'a [(String, String)],
     pub body_class: &'a str,
+    /// The sidebar's apps; empty on pages shown to nobody in particular
+    /// (log in, errors), which then have no sidebar.
+    pub nav: &'a [NavApp],
+}
+
+/// The theme button's two icons; the stylesheet shows the one that names
+/// the theme a click switches to.
+const THEME_TOGGLE: &str = "<button type=\"button\" id=\"theme-toggle\" aria-label=\"Switch between dark and light\" hidden>\
+     <svg class=\"icon-sun\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\">\
+     <circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4\"/></svg>\
+     <svg class=\"icon-moon\" aria-hidden=\"true\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\
+     <path d=\"M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z\"/></svg></button>";
+
+/// The sidebar: one group per app, the current one open, the current
+/// model marked. The current app and model are the first two breadcrumbs.
+fn sidebar(chrome: &Chrome, branding: &str) -> String {
+    let crumb = |index: usize| chrome.crumbs.get(index).map(|(label, _)| label.as_str());
+    let mut out =
+        format!("<aside id=\"sidebar\">{branding}<nav id=\"nav-sidebar\" aria-label=\"Apps\">");
+    for app in chrome.nav {
+        let here = crumb(0) == Some(app.name.as_str());
+        let _ = write!(
+            out,
+            "<details{}><summary>{}<span class=\"count\">{}</span></summary><ul>",
+            if here { " open" } else { "" },
+            esc(&app.name),
+            app.models.len()
+        );
+        for (label, url) in &app.models {
+            let current = if here && crumb(1) == Some(label.as_str()) {
+                " aria-current=\"page\""
+            } else {
+                ""
+            };
+            let _ = write!(
+                out,
+                "<li><a href=\"{}\"{current}>{}</a></li>",
+                esc(url),
+                esc(label)
+            );
+        }
+        out.push_str("</ul></details>");
+    }
+    out.push_str("</nav></aside>");
+    out
 }
 
 pub fn page(chrome: &Chrome, content: &str) -> String {
-    let mut out = String::with_capacity(content.len() + 2048);
+    let mut out = String::with_capacity(content.len() + 4096);
+    // The script is loaded before the body so the stored theme applies
+    // before anything is painted.
     let _ = write!(
         out,
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
          <meta name=\"robots\" content=\"noindex, nofollow\">\
+         <meta name=\"color-scheme\" content=\"light dark\">\
          <title>{} | {}</title>\
-         <link rel=\"stylesheet\" href=\"/admin/static/admin.css\"></head>\
-         <body class=\"{}\"><header id=\"header\"><div id=\"branding\">\
-         <a href=\"/admin/\">{}</a></div>",
+         <link rel=\"stylesheet\" href=\"/admin/static/admin.css\">\
+         <script src=\"/admin/static/admin.js\"></script></head>\
+         <body class=\"{}\"><div id=\"container\">",
         esc(chrome.title),
         esc(chrome.site_title),
         esc(chrome.body_class),
+    );
+    let branding = format!(
+        "<div id=\"branding\"><a href=\"/admin/\">{}</a></div>",
         esc(chrome.site_header)
     );
-    if let Some(username) = chrome.username {
-        let _ = write!(
-            out,
-            "<div id=\"user-tools\">Welcome, <strong>{}</strong>.",
-            esc(username)
-        );
-        match chrome.logout {
-            Logout::Form => {
-                let _ = write!(
-                    out,
-                    " <form method=\"post\" action=\"/admin/logout/\">\
-                     <input type=\"hidden\" name=\"csrfmiddlewaretoken\" value=\"{}\">\
-                     <button type=\"submit\">Log out</button></form>",
-                    esc(chrome.csrf)
-                );
-            }
-            Logout::Link(url) => {
-                let _ = write!(out, " <a href=\"{}\">Log out</a>", esc(url));
-            }
-            Logout::None => {}
-        }
-        out.push_str("</div>");
+    if chrome.nav.is_empty() {
+        let _ = write!(out, "<div id=\"main\"><header id=\"header\">{branding}");
+    } else {
+        out.push_str(&sidebar(chrome, &branding));
+        out.push_str("<div id=\"main\"><header id=\"header\">");
     }
-    out.push_str("</header>");
     if !chrome.crumbs.is_empty() {
-        out.push_str("<nav class=\"breadcrumbs\"><a href=\"/admin/\">Home</a>");
+        out.push_str(
+            "<nav class=\"breadcrumbs\" aria-label=\"Breadcrumbs\"><a href=\"/admin/\">Home</a>",
+        );
         let last = chrome.crumbs.len() - 1;
         for (index, (label, url)) in chrome.crumbs.iter().enumerate() {
             if index == last || url.is_empty() {
@@ -107,6 +149,26 @@ pub fn page(chrome: &Chrome, content: &str) -> String {
         }
         out.push_str("</nav>");
     }
+    let _ = write!(out, "<div id=\"user-tools\">{THEME_TOGGLE}");
+    if let Some(username) = chrome.username {
+        let _ = write!(out, "<strong>{}</strong>", esc(username));
+        match chrome.logout {
+            Logout::Form => {
+                let _ = write!(
+                    out,
+                    "<form method=\"post\" action=\"/admin/logout/\">\
+                     <input type=\"hidden\" name=\"csrfmiddlewaretoken\" value=\"{}\">\
+                     <button type=\"submit\">Log out</button></form>",
+                    esc(chrome.csrf)
+                );
+            }
+            Logout::Link(url) => {
+                let _ = write!(out, "<a href=\"{}\">Log out</a>", esc(url));
+            }
+            Logout::None => {}
+        }
+    }
+    out.push_str("</div></header>");
     if !chrome.messages.is_empty() {
         out.push_str("<ul class=\"messagelist\">");
         for (level, text) in chrome.messages {
@@ -116,7 +178,7 @@ pub fn page(chrome: &Chrome, content: &str) -> String {
     }
     let _ = write!(
         out,
-        "<main id=\"content\"><h1>{}</h1>{content}</main></body></html>",
+        "<main id=\"content\"><h1>{}</h1>{content}</main></div></div></body></html>",
         esc(chrome.title)
     );
     out
